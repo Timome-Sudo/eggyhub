@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 fun DevModeScreen(
     initialEnabled: Boolean = false,
     onEnabledChange: (Boolean) -> Unit = {},
+    onUnlockAllTasks: () -> Unit = {},
     onExportRequested: (DataCollectionConfig, (Boolean) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -181,6 +182,58 @@ fun DevModeScreen(
                     ) {
                         Text(
                             text = "测试",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // 解锁全部任务按钮
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "解锁全部任务",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "将所有任务设为待完成状态，不向服务器发送请求",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Button(
+                        onClick = {
+                            onUnlockAllTasks()
+                            android.widget.Toast.makeText(
+                                context,
+                                "已解锁全部任务，下拉刷新可恢复",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        enabled = devOptionsEnabled,
+                        modifier = Modifier.height(40.dp),
+                        colors = ButtonDefaults.buttonColors()
+                    ) {
+                        Text(
+                            text = "解锁",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )

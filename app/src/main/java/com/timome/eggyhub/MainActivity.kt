@@ -27,6 +27,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.timome.eggyhub.data.AuthManager
+import com.timome.eggyhub.data.ApiService
+import com.timome.eggyhub.ui.component.AuthErrorDialog
 import com.timome.eggyhub.ui.component.DataCollectionConfig
 import com.timome.eggyhub.ui.component.PermissionDialog
 import com.timome.eggyhub.ui.screen.ForgotPasswordScreen
@@ -205,6 +207,22 @@ fun EggyhubApp(
     // 双击退出相关状态
     var backPressedTime by remember { mutableStateOf(0L) }
 
+    // 422 错误弹窗状态
+    var showAuthErrorDialog by remember { mutableStateOf(false) }
+
+    // 设置全局 HTTP 422 错误回调
+    LaunchedEffect(currentScreen) {
+        ApiService.onHttp422 = {
+            // 只在非登录页面时弹出弹窗
+            if (currentScreen != AppScreen.LOGIN &&
+                currentScreen != AppScreen.REGISTER &&
+                currentScreen != AppScreen.FORGOT_PASSWORD
+            ) {
+                showAuthErrorDialog = true
+            }
+        }
+    }
+
     // 用户信息定时刷新（每10分钟）
     LaunchedEffect(currentScreen, isLoggedIn) {
         if (currentScreen == AppScreen.HOME && isLoggedIn) {
@@ -332,5 +350,19 @@ fun EggyhubApp(
         onRequestPermission = onRequestPermission,
         onCheckPermission = onCheckPermission,
         onDismiss = onPermissionDialogDismiss
+    )
+
+    AuthErrorDialog(
+        show = showAuthErrorDialog,
+        onGoLogin = {
+            showAuthErrorDialog = false
+            coroutineScope.launch {
+                authManager.logout()
+                currentScreen = AppScreen.LOGIN
+            }
+        },
+        onIgnore = {
+            showAuthErrorDialog = false
+        }
     )
 }

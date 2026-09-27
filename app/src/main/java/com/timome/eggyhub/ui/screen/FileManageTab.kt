@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ fun FileManageTab(
 ) {
     val context = LocalContext.current
     var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var repoInfo by remember { mutableStateOf<ApiService.RepoInfo?>(null) }
     var files by remember { mutableStateOf<List<ApiService.ManageFile>>(emptyList()) }
     var showNameDialog by remember { mutableStateOf(false) }
@@ -82,7 +84,6 @@ fun FileManageTab(
     var downloadStatus by remember { mutableStateOf("等待下载") }
 
     fun loadData() {
-        isLoading = true
         ApiService.fetchUserRepo(
             accessToken = accessToken,
             onSuccess = { response ->
@@ -90,11 +91,13 @@ fun FileManageTab(
                     repoInfo = response.repo
                     files = response.files
                     isLoading = false
+                    isRefreshing = false
                 }
             },
             onFailure = { error ->
                 Handler(Looper.getMainLooper()).post {
                     isLoading = false
+                    isRefreshing = false
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -151,6 +154,7 @@ fun FileManageTab(
     }
 
     LaunchedEffect(Unit) {
+        isLoading = true
         loadData()
     }
 
@@ -168,12 +172,20 @@ fun FileManageTab(
     val usedSizeBytes = files.sumOf { it.fileSizeKb * 1024L }
     val maxSizeBytes = currentRepo.totalSpaceKb * 1024L
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            isRefreshing = true
+            loadData()
+        },
+        modifier = modifier.fillMaxSize()
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -306,6 +318,7 @@ fun FileManageTab(
                     )
                 }
             }
+        }
         }
     }
 

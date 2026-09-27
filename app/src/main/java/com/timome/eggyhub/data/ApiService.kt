@@ -125,7 +125,18 @@ object ApiService {
     private const val PUBLISH_SHARE_CODE_URL = "$BASE_URL/gifts/sub"
     private const val PUBLISH_FILE_URL = "$BASE_URL/repos/upload"
     private const val USER_INFO_URL = "$BASE_URL/user/info"
+    private const val TASKS_URL = "$BASE_URL/tasks"
+    private const val TASKS_CLAIM_URL = "$BASE_URL/tasks/claim"
+    private const val COINS_URL = "$BASE_URL/coins"
+    private const val REMAINS_URL = "$BASE_URL/remains"
+    private const val COINS_TO_LIMIT_URL = "$BASE_URL/coins/tolimit"
     private const val TIMEOUT_SECONDS = 30
+
+    /**
+     * 全局 HTTP 422 错误回调
+     * 当需要鉴权的接口返回 422（未登录/登录过期）时触发
+     */
+    var onHttp422: (() -> Unit)? = null
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -180,6 +191,15 @@ object ApiService {
             .connectTimeout(TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
             .writeTimeout(TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val response = chain.proceed(request)
+                // 检测 HTTP 422 错误（未登录/登录过期），触发全局回调
+                if (response.code == 422) {
+                    onHttp422?.invoke()
+                }
+                response
+            }
             .build()
     }
 
@@ -1680,6 +1700,211 @@ object ApiService {
                     onSuccess()
                 } else {
                     onFailure("请求失败: ${response.code}")
+                }
+            }
+        })
+        return call
+    }
+
+    // ==================== 任务相关 ====================
+
+    data class TaskItem(
+        val taskId: Int,
+        val name: String,
+        val description: String,
+        val reward: Int,
+        val maxTimes: Int,
+        val completed: Int,
+        val claimed: Int,
+        val refresh: String,
+        val canClaim: Boolean
+    )
+
+    data class TaskResponse(
+        val success: Boolean,
+        val tasks: List<TaskItem>
+    )
+
+    /**
+     * 获取任务列表
+     * GET /api/tasks
+     */
+    fun fetchTasks(
+        accessToken: String,
+        onSuccess: (TaskResponse) -> Unit,
+        onFailure: (String) -> Unit
+    ): Call {
+        val requestBuilder = Request.Builder()
+            .url(TASKS_URL)
+            .get()
+        if (accessToken.isNotBlank()) {
+            requestBuilder.addHeader("Authorization", "Bearer $accessToken")
+        }
+        val request = requestBuilder.build()
+
+        val call = httpClient.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                onFailure(e.message ?: "网络请求失败")
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val responseBody = response.body?.string() ?: ""
+                if (response.isSuccessful) {
+                    try {
+                        val jsonResponse = org.json.JSONObject(responseBody)
+                        val tasksArray = jsonResponse.optJSONArray("tasks")
+                        val tasks = mutableListOf<TaskItem>()
+
+                        if (tasksArray != null) {
+                            for (i in 0 until tasksArray.length()) {
+                                val taskObj = tasksArray.getJSONObject(i)
+                                val description = taskObj.optString("description", "")
+                                val taskId = taskObj.optInt("id", 0)
+                                val maxTimes = taskObj.optInt("max_times", 1)
+                                val name = taskObj.optString("name", "")
+                                val refresh = taskObj.optString("refresh", "")
+                                val reward = taskObj.optInt("reward", 0)
+
+                                val userObj = taskObj.optJSONObject("user")
+                                val claimed = userObj?.optInt("claimed", 0) ?: 0
+                                val completed = userObj?.optInt("completed", 0) ?: 0
+
+                                val canClaim = completed > claimed
+
+                                tasks.add(
+                                    TaskItem(
+                                        taskId = taskId,
+                                        name = name,
+                                        description = description,
+                                        reward = reward,
+                                        maxTimes = maxTimes,
+                                        completed = completed,
+                                        claimed = claimed,
+                                        refresh = refresh,
+                                        canClaim = canClaim
+                                    )
+                                )
+                            }
+                        }
+
+                        onSuccess(TaskResponse(success = true, tasks = tasks))
+                    } catch (e: Exception) {
+                        onFailure("解析任务数据失败: ${e.message}")
+                    }
+                } else {
+                    onFailure("获取任务失败: ${response.code}")
+                }
+            }
+        })
+        return call
+    }
+
+    /**
+     * 领取任务奖励
+     * GET /api/tasks/claim?taskid={taskId}
+     */
+    fun claimTask(
+        accessToken: String,
+        taskId: Int,
+        onSuccess: () -> Unit,
+        onFailure: (String) -> Unit
+    ): Call {
+        val request = Request.Builder()
+            .url("$TASKS_CLAIM_URL?taskid=$taskId")
+            .get()
+            .addHeader("Authorization", "Bearer $accessToken")
+            .build()
+
+        val call = httpClient.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                onFailure(e.message ?: "网络请求失败")
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (response.isSuccessful) {
+                    onSuccess()
+                } else {
+                    onFailure("领取失败: ${response.code}")
+                }
+            }
+        })
+        return call
+    }
+
+    /**
+     * 获取蛋码碎片数量
+     * GET /api/coins
+     */
+    fun fetchCoins(
+        accessToken: String,
+        onSuccess: (Int) -> Unit,
+        onFailure: (String) -> Unit
+    ): Call {
+        val request = Request.Builder()
+            .url(COINS_URL)
+            .get()
+            .addHeader("Authorization", "Bearer $accessToken")
+            .build()
+
+        val call = httpClient.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                onFailure(e.message ?: "网络请求失败")
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val responseBody = response.body?.string() ?: ""
+                if (response.isSuccessful) {
+                    try {
+                        val jsonResponse = org.json.JSONObject(responseBody)
+                        val coins = jsonResponse.optInt("coins", 0)
+                        onSuccess(coins)
+                    } catch (e: Exception) {
+                        onFailure("解析蛋码碎片数据失败: ${e.message}")
+                    }
+                } else {
+                    onFailure("获取蛋码碎片失败: ${response.code}")
+                }
+            }
+        })
+        return call
+    }
+
+    /**
+     * 获取蛋码块数量
+     * GET /api/remains
+     */
+    fun fetchEggCodeBlocks(
+        accessToken: String,
+        onSuccess: (Int) -> Unit,
+        onFailure: (String) -> Unit
+    ): Call {
+        val request = Request.Builder()
+            .url(REMAINS_URL)
+            .get()
+            .addHeader("Authorization", "Bearer $accessToken")
+            .build()
+
+        val call = httpClient.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                onFailure(e.message ?: "网络请求失败")
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val responseBody = response.body?.string() ?: ""
+                if (response.isSuccessful) {
+                    try {
+                        val jsonResponse = org.json.JSONObject(responseBody)
+                        val blocks = jsonResponse.optInt("message", 0)
+                        onSuccess(blocks)
+                    } catch (e: Exception) {
+                        onFailure("解析蛋码块数据失败: ${e.message}")
+                    }
+                } else {
+                    onFailure("获取蛋码块失败: ${response.code}")
                 }
             }
         })

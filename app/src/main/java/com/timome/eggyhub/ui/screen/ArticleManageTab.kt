@@ -18,6 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,25 +39,31 @@ fun ArticleManageTab(
 ) {
     val context = LocalContext.current
     var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var articles by remember { mutableStateOf<List<ApiService.ManageArticle>>(emptyList()) }
 
-    LaunchedEffect(Unit) {
-        isLoading = true
+    fun loadData() {
         ApiService.fetchMyArticles(
             accessToken = accessToken,
             onSuccess = { list ->
                 Handler(Looper.getMainLooper()).post {
                     articles = list
                     isLoading = false
+                    isRefreshing = false
                 }
             },
             onFailure = { error ->
                 Handler(Looper.getMainLooper()).post {
                     isLoading = false
+                    isRefreshing = false
                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                 }
             }
         )
+    }
+
+    LaunchedEffect(Unit) {
+        loadData()
     }
 
     if (isLoading) {
@@ -64,19 +71,27 @@ fun ArticleManageTab(
         return
     }
 
-    if (articles.isEmpty()) {
-        EmptyContent(message = "暂无文章")
-        return
-    }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            isRefreshing = true
+            loadData()
+        },
+        modifier = modifier.fillMaxSize()
     ) {
-        items(articles) { article ->
-            ArticleManageItem(article = article)
+        if (articles.isEmpty()) {
+            EmptyContent(message = "暂无文章")
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(articles) { article ->
+                    ArticleManageItem(article = article)
+                }
+            }
         }
     }
 }

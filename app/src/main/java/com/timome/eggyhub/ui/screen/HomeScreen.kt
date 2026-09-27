@@ -103,6 +103,8 @@ fun HomeScreen(
     var showDevMode by remember { mutableStateOf(false) }
     // 开发者选项开关状态（全局）
     var devOptionsEnabled by remember { mutableStateOf(false) }
+    // 开发者模式：解锁全部任务
+    var unlockAllTasks by remember { mutableStateOf(false) }
     // 关于应用页面显示状态
     var showAbout by remember { mutableStateOf(false) }
     // 账户设置页面显示状态
@@ -249,6 +251,7 @@ fun HomeScreen(
                     DevModeScreen(
                         initialEnabled = devOptionsEnabled,
                         onEnabledChange = { devOptionsEnabled = it },
+                        onUnlockAllTasks = { unlockAllTasks = true },
                         onExportRequested = onExportRequested
                     )
                 }
@@ -441,7 +444,12 @@ fun HomeScreen(
                         )
                     }
                     BottomNavItem.Task.route -> {
-                        TaskPageContent()
+                        TaskPageContent(
+                            accessToken = accessToken,
+                            isGuestMode = isGuestMode,
+                            unlockAllTasks = unlockAllTasks,
+                            onUnlockReset = { unlockAllTasks = false }
+                        )
                     }
                     BottomNavItem.Profile.route -> {
                         ProfilePageContent(

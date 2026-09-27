@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,16 +45,23 @@ fun ShareCodeManageTab(
 ) {
     val context = LocalContext.current
     var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var shareCodes by remember { mutableStateOf<List<ApiService.ManageShareCode>>(emptyList()) }
 
-    LaunchedEffect(Unit) {
+    fun loadData() {
         loadShareCodes(accessToken, context, { list ->
             shareCodes = list
             isLoading = false
+            isRefreshing = false
         }, { error ->
             isLoading = false
+            isRefreshing = false
             Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
         })
+    }
+
+    LaunchedEffect(Unit) {
+        loadData()
     }
 
     if (isLoading) {
@@ -61,22 +69,30 @@ fun ShareCodeManageTab(
         return
     }
 
-    if (shareCodes.isEmpty()) {
-        EmptyContent(message = "暂无分享码")
-        return
-    }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            isRefreshing = true
+            loadData()
+        },
+        modifier = modifier.fillMaxSize()
     ) {
-        items(shareCodes) { shareCode ->
-            ShareCodeManageItem(
-                shareCode = shareCode,
-                onClick = { onItemClick(shareCode.id) }
-            )
+        if (shareCodes.isEmpty()) {
+            EmptyContent(message = "暂无分享码")
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(shareCodes) { shareCode ->
+                    ShareCodeManageItem(
+                        shareCode = shareCode,
+                        onClick = { onItemClick(shareCode.id) }
+                    )
+                }
+            }
         }
     }
 }
