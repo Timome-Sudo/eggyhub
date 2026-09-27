@@ -1,6 +1,5 @@
 name: Android CI
 env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   ANDROID_HOME: ~/android-sdk
   APK_DIR: app/build/outputs/apk/release
   ORIG_APK: app-release-unsigned.apk
@@ -35,6 +34,7 @@ jobs:
           echo "TAG_NAME=prerelease-${TAG_TIME}" >> $GITHUB_ENV
           echo "RELEASE_TITLE=beta($NOW ${TIME_ZONE_LABEL})" >> $GITHUB_ENV
           echo 'RELEASE_BODY=⚠️免责声明⚠️1. 🧪本Beta安装包为CI自动编译生成的未签名测试版本，仅供内部尝鲜体验，请勿用于正式日常使用；2. 📱安装、运行本程序所造成的设备卡顿、数据丢失、系统异常等一切问题，开发者不承担任何赔偿与修复责任；3. 🛡️本程序无官方数字签名，存在安全风险，请自行斟酌是否安装；4. ❌因私自篡改安装包、逆向修改源码带来的各类后果，均由使用者本人全部承担；5. 💡若使用中出现故障、闪退、功能异常，可反馈Issues，但不承诺提供修复、技术支援。下载即代表你已完整阅读并同意以上全部条款！' >> $GITHUB_ENV
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -51,16 +51,30 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
+
+      # 修改：SDK缓存增加版本标记，避免旧损坏缓存复用
       - name: Cache Android SDK
         uses: actions/cache@v5
         with:
           path: ~/android-sdk
-          key: ${{ runner.os }}-android-sdk
+          key: ${{ runner.os }}-android-sdk-v1
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
           show-progress: true
+          # 明确指定SDK包，不要写废弃的 tools
+          packages: >
+            platform-tools
+            build-tools;34.0.0
+            platforms;android-34
+
+      # 新增调试：查看sdkmanager信息，方便后续排错
+      - name: Debug SDK info
+        run: |
+          echo ANDROID_HOME=${ANDROID_HOME}
+          ls -la ${ANDROID_HOME}/cmdline-tools/ 2>/dev/null || echo "cmdline-tools目录不存在"
+          sdkmanager --version
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -71,6 +85,7 @@ jobs:
         run: |
           ./gradlew clean assembleRelease --no-daemon --info 2>&1 > build_log.txt
           echo EXIT_CODE=$? >> $GITHUB_ENV
+
       - name: 上传完整编译日志
         uses: actions/upload-artifact@v5
         with:
@@ -83,12 +98,14 @@ jobs:
           echo "===================== 完整编译日志开始 ====================="
           cat build_log.txt
           echo "===================== 完整编译日志结束 ====================="
+
       - name: 全局检索所有APK用于调试
         run: |
           echo "===== 项目内全部APK ====="
           find . -name "*.apk"
           echo "===== Release目录文件 ====="
           ls -la ${{ env.APK_DIR }} 2>/dev/null || echo "release目录不存在"
+
       - name: 校验原生未签名APK存在
         if: env.EXIT_CODE == '0'
         run: |
@@ -98,6 +115,7 @@ jobs:
             ls ${{ env.APK_DIR }}/*.apk 2>/dev/null
             exit 1
           fi
+
       - name: 重命名APK为prerelease包
         if: env.EXIT_CODE == '0'
         run: |
@@ -105,6 +123,7 @@ jobs:
           DST=${{ env.APK_DIR }}/${{ env.RENAME_APK }}
           mv "$SRC" "$DST"
           echo "重命名完成：$SRC → $DST"
+
       - name: Upload Release Backup APK
         if: env.EXIT_CODE == '0'
         uses: actions/upload-artifact@v5
